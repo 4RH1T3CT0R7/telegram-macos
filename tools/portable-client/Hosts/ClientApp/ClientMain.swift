@@ -65,6 +65,7 @@ final class ClientMain {
     private let draftWatch = MetaDisposable()
     private let draftReplyLookup = MetaDisposable()
     private lazy var draftStore = ClientDraftStore(engine: engine)
+    private(set) var suggestions: ClientSuggestions?
     private(set) lazy var composer = ClientComposer(write: { [weak self] in self?.app.window?.write($0, to: ClientComposer.field) }, changed: { [weak self] in self?.keepDraft() })
     let answering = MetaDisposable()
     private let offering = MetaDisposable()
@@ -117,6 +118,8 @@ final class ClientMain {
         app.window?.editors[ClientComposer.field] = composer
         offering.set((engine.stickers.availableReactions() |> deliverOnMainQueue).start(next: { [weak self] in self?.available = $0 }))
         app.place(chats.screen, "chats")
+        suggestions = try ClientSuggestions(app, account: account, composer: composer, peers: pages.account.peers, labels: labels, avatars: avatars,
+                                            place: { [weak self] in self?.place.map { ($0, self?.drafts[$0]?.edit != nil) } }, send: { [weak self] in self?.send($0) })
         app.show(["stage": "main"])
         if app.sample { ClientSample.arrange(engine) }
     }
@@ -455,6 +458,13 @@ final class ClientMain {
         }
         composer.show(draft.input)
         app.show(["draft": .string(draft.input.string), "quote": accessory])
+        suggestions?.update()
+    }
+
+    private func send(_ command: String) {
+        guard let place else { return }
+        drafts[place, default: Draft()].input = Updated_ChatTextInputState(string: command)
+        submit()
     }
 
     private func keepDraft() {
@@ -968,6 +978,7 @@ extension ClientMain {
         leaveScheduled()
         history?.type(false)
         history = nil
+        suggestions?.update()
         keyboard = nil
         showTabs(false)
         chats?.select(nil)

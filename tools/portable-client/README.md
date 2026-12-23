@@ -101,6 +101,8 @@ The text field takes input methods, selection, undo and paste from the window ho
 
 Every paragraph starts at the edge its language starts at, and the Left and Right keys follow the writing direction of the paragraph.
 
+`@`, `/` and `#` open the Mac app's own list (`chat.inputcontext.loom`) above the field: the members of a group with the latest writers first, the commands of its bots, and hashtags sent before. Up and Down select, Return takes the selected row and a click any row, which sends a command at once. Tab completes the command instead, and after Escape Return sends the message again. `ClientSuggestions` finds the rows and answers the document. Inline bots, quick replies, emoji and stickers are not suggested.
+
 ## Test
 
 `swift test` in the tree, with the same variables as `swift build`, runs `ClientAppTests`, `ClientDownloadsTests`, `ClientSessionTests` and `ClientUploadsTests` on Windows and Linux. On Windows put `host/gpui/target/release` on the `PATH` first.

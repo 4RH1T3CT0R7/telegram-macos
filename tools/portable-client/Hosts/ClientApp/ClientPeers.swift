@@ -6,6 +6,7 @@ import TelegramCore
 protocol ClientPeers: AnyObject {
     func search(_ text: String) -> Signal<[Peer], NoError>
     func members(_ id: PeerId, after offset: Int) -> Signal<[ClientMember]?, NoError>
+    func members(_ chat: PeerAndThreadId, matching text: String) -> Signal<[Peer], NoError>
     func add(_ person: PeerId, to peer: Peer) -> Signal<ClientMember?, ClientFailure>
     func change(_ action: ClientMemberAction, _ person: PeerId, in peer: Peer, rights: TelegramChatAdminRightsFlags) -> Signal<ClientMember?, ClientFailure>
 }
@@ -13,8 +14,12 @@ protocol ClientPeers: AnyObject {
 final class ClientEnginePeers: ClientPeers {
     private let engine: TelegramEngine
     private let peers: TelegramEngine.Peers
+    var find: (PeerId, ChannelMembersCategory) -> Signal<[RenderedChannelParticipant]?, NoError>
 
-    init(_ engine: TelegramEngine) { (self.engine, peers) = (engine, engine.peers) }
+    init(_ engine: TelegramEngine) {
+        (self.engine, peers) = (engine, engine.peers)
+        find = { engine.peers.channelMembers(peerId: $0, category: $1) }
+    }
 
     private static func isGroup(_ peer: Peer) -> Bool {
         if case .broadcast? = (peer as? TelegramChannel)?.info { return false }
@@ -25,6 +30,21 @@ final class ClientEnginePeers: ClientPeers {
 
     func members(_ id: PeerId, after offset: Int) -> Signal<[ClientMember]?, NoError> {
         peers.channelMembers(peerId: id, category: .recent(.all), offset: Int32(clamping: offset), limit: Int32(ClientMemberList.page)) |> map { $0?.map { ClientMember($0.participant) } }
+    }
+
+    func members(_ chat: PeerAndThreadId, matching text: String) -> Signal<[Peer], NoError> {
+        let id = chat.peerId
+        guard id.namespace == Namespaces.Peer.CloudChannel else { return peers.searchGroupMembers(peerId: id, query: text) |> map { $0.map { $0._asPeer() } } }
+        return engine.data.get(TelegramEngine.EngineData.Item.Peer.CachedData(id: id)) |> mapToSignal { [find] cached in
+            let count = (cached as? CachedChannelData)?.participantsSummary.memberCount ?? .max, category: ChannelMembersCategory
+            if let thread = chat.threadId {
+                category = .mentions(threadId: MessageId(peerId: id, namespace: Namespaces.Message.Cloud, id: Int32(clamping: thread)), filter: .search(text))
+            } else {
+                category = .recent(text.isEmpty || count <= ClientMemberList.page ? .all : .search(text))
+            }
+            let found = find(id, category) |> map { ($0 ?? []).map { $0.peer._asPeer() } }
+            return text.isEmpty ? found : found |> delay(0.2, queue: .mainQueue())
+        }
     }
 
     func add(_ person: PeerId, to peer: Peer) -> Signal<ClientMember?, ClientFailure> {

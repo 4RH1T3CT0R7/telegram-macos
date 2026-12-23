@@ -14,6 +14,9 @@ state menuAt = ["x": 0, "y": 0]
 state quote = nil
 state attached = []
 state attachedLast = ""
+state suggestions = 0
+state field = ["rootX": 0, "width": 0]
+state room = ["rootX": 0, "height": 0]
 state forwarding = ""
 state sharing = ""
 state searching = false
@@ -282,7 +285,12 @@ ZStack(alignment: .topLeading) {
                             }.frame(width: 64, height: 64).takesFocus(false).accessibility(l10n("VoiceOver.Common.ScrollToBottom"), role: "button", value: unreadLabel(newest))
                                 .transition("|fade/0.2/easeOut").id("newest").onTap { emit("newest") }
                         }
-                    }.fillWidth().fillHeight()
+                        if suggestions > 0 && !finding && chat.writable != false && chat.closed != true && chat.start != true {
+                            SuggestionsGlass(radius: 20) {
+                                Media("screen:suggestions").fillWidth().fillHeight().cornerRadius(20).takesFocus(false).id("suggestions")
+                            }.frame(width: field.width, height: min(suggestions, floor(room.height / 2))).alignSelf(.bottomLeading).margin(leading: field.rootX - room.rootX, bottom: quote == nil ? 0 : 10)
+                        }
+                    }.fillWidth().fillHeight().geometry($room)
                     Divider().fillWidth()
                     if quote != nil {
                         QuoteLine(title: quote.title, text: quote.text, icon: quote.icon) {
@@ -313,7 +321,7 @@ ZStack(alignment: .topLeading) {
                             PlainTextInput(text: $draft, placeholder: l10n("Messages.Placeholder.SentMessage"), fill: "clear").lineLimit(8).fillWidth().disabled(covered())
                                 .accessibility(l10n("Messages.Placeholder.SentMessage")).id("draft")
                                 .onChange { emit("typing", draft) }.onTap { submit() }
-                        }.padding(h: 6, v: 2).fillWidth().background("surface").cornerRadius(16)
+                        }.padding(h: 6, v: 2).fillWidth().background("surface").cornerRadius(16).geometry($field)
                         if keyboard != nil && keyboard.toggle {
                             IconAction(image: "theme:Icon_ReplyMarkupButton:" + (keyboard.shown ? "accent" : "grayIcon"), size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("VoiceOver.BotKeyboard"), role: "button").id("keyboard-toggle")
                                 .onTap { emit("keyboardToggle") }

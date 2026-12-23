@@ -80,10 +80,6 @@ public typealias ChatContextQueryResult = (ChatPresentationInputQuery?, Signal<C
 
 private let emptyQueryResult: ChatContextQueryResult = (nil, .single({ _ in nil }))
 
-private func matches(_ peer: Peer, query: String) -> Bool {
-    return peer.indexName.matchesByTokens(query) || peer.addressName?.lowercased().hasPrefix(query) == true
-}
-
 private func emojiQueryResult(_ inputQuery: ChatPresentationInputQuery, query: String, firstWord: Bool, forSearch: Bool, context: any AccountContextProtocol) -> ChatContextQueryResult {
     if !query.isEmpty {
         let matches: Signal<([String], [TelegramMediaFile]), NoError> = AppActions.perform(.chatInterfaceInputSource, context).map { inputSource in
@@ -129,18 +125,8 @@ private func recentMentionParticipants(context: any AccountContextProtocol, peer
         |> take(1)
         |> map { view in
             let allows = hiddenChatsMessageFilter(context, peerId: peerId)
-            let latestIds = view.0.entries.reversed().compactMap { entry -> PeerId? in
-                guard !(entry.message.extendedMedia is TelegramMediaAction), allows(entry.message) else { return nil }
-                return entry.message.author?.id
-            }
-            var sorted = participants.sorted { lhs, rhs in
-                switch (latestIds.firstIndex(of: lhs.id), latestIds.firstIndex(of: rhs.id)) {
-                case let (lhsIndex?, rhsIndex?): return lhsIndex < rhsIndex
-                case (nil, _?): return false
-                case (_?, nil): return true
-                case (nil, nil): return lhs.displayTitle < rhs.displayTitle
-                }
-            }
+            let latest = view.0.entries.reversed().map { $0.message }.filter(allows)
+            var sorted = ChatMentionParticipants.sorted(participants, latest: latest, title: { $0.displayTitle })
             if includeOwnAccountFirst, let index = sorted.firstIndex(where: { $0.id == context.peerId }) {
                 sorted.move(at: index, to: 0)
             }
@@ -207,7 +193,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
             let participants = combineLatest(inlineSignal, pairedSignal, members)
                 |> map { recent, paired, participants -> ChatContextQueryUpdate in
                     
-                    let filteredRecent = recent.filter { $0.1 >= 0.14 && matches($0.0, query: normalizedQuery) }.map { $0.0 }
+                    let filteredRecent = recent.filter { $0.1 >= 0.14 && ChatMentionParticipants.matches($0.0, query: normalizedQuery) }.map { $0.0 }
                     
                     let filteredParticipants = participants.filter ({ peer in
                         guard peer.id != context.peerId, !peer.rawDisplayTitle.isEmpty else {
@@ -216,7 +202,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
                         if global.isChannel, let peer = peer as? TelegramUser, peer.botInfo?.inlinePlaceholder == nil {
                             return false
                         }
-                        return matches(peer, query: normalizedQuery) || (peer.addressName == nil && normalizedQuery.isEmpty)
+                        return ChatMentionParticipants.matches(peer, query: normalizedQuery)
                     })
                     
                     let mentions = PairedInlineBotMention.merge(paired: paired, recent: filteredRecent, participants: filteredParticipants, query: normalizedQuery, id: { $0.id }, username: { $0.addressName }, nameMatches: { $0.indexName.matchesByTokens(normalizedQuery) })
@@ -357,7 +343,7 @@ public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ in
                 if filterSelf, peer.id == context.peerId { return false }
                 if !includeInlineBots, let peer = peer as? TelegramUser, peer.botInfo?.inlinePlaceholder != nil { return false }
                 if peer.displayTitle == L.peer.deletedUser { return false }
-                return matches(peer, query: normalizedQuery) || (peer.addressName == nil && normalizedQuery.isEmpty)
+                return ChatMentionParticipants.matches(peer, query: normalizedQuery)
             }
             
             return { _ in return .mentions(filteredParticipants) }

@@ -106,6 +106,8 @@ final class ClientLabels {
 
     func person(_ peer: Peer?) -> String { peer.map { EnginePeer($0).displayTitle(strings: strings) }.flatMap { $0.isEmpty ? nil : $0 } ?? text("Peer.DeletedUser") }
 
+    func given(_ peer: Peer?) -> String { (peer as? TelegramUser)?.firstName.flatMap { $0.isEmpty ? nil : $0 } ?? person(peer) }
+
     func sender(_ peer: Peer) -> String { peer.id == account ? text("ChatList.You") : person(peer) }
 
     func actor(_ peer: Peer?) -> String { peer?.id == account ? text("Chat.Service.You") : person(peer) }
@@ -256,10 +258,7 @@ final class ClientLabels {
         guard let (peer, first) = active.first(where: { Self.verb($0.1) != nil }), let verb = Self.verb(first) else { return "" }
         guard group else { return text("Peer.Activity.User." + verb) }
         if active.count == 2, let other = Self.verb(active[1].1), other != verb {
-            return active.map { peer, _ in
-                if let name = (peer as? TelegramUser)?.firstName, !name.isEmpty { return name }
-                return person(peer)
-            }.joined(separator: ", ")
+            return active.map { given($0.0) }.joined(separator: ", ")
         }
         let others = active.count - 1
         return others > 0 ? text("Peer.Activity.Chat.Multi.\(verb)1", person(peer), String(others)) : text("Peer.Activity.Chat." + verb, person(peer))
