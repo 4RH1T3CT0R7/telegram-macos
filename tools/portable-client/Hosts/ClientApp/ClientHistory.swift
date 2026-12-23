@@ -10,15 +10,15 @@ struct ClientChatHeader {
     var title = ""
     var status = ""
     var typing = ""
-    var writable = true
+    var bar: ClientBar?
     var attachable = false
     var photosBanned = false
     var filesBanned = false
     var isSlow = false
     var muted = false
-    var isClosed = false
     var isBot = false
     var isEmpty = false
+    var writable: Bool { bar == .field }
 }
 
 protocol ClientHistoryDelegate: AnyObject {
@@ -44,6 +44,7 @@ final class ClientHistory {
 
     private static let page = 60
     private static let nearEnd: CGFloat = 80
+    static let background = "#cfdfe9|#0e1621"
 
     let place: PeerAndThreadId
     let screen: Screen
@@ -63,6 +64,7 @@ final class ClientHistory {
     private var rows: [ClientRow] = []
     private var messages: [Int: MessageId] = [:]
     private var header = ClientChatHeader()
+    private var known: (view: PeerView, topic: MessageHistoryThreadData?)?
     private var hidesIncomingLinks = true
     private var width: CGFloat = 0
     private var read: MessageIndex?
@@ -99,7 +101,7 @@ final class ClientHistory {
         engine = TelegramEngine(account: account)
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
         let cache = cache
-        screen = try app.screen("chat.history.list.drawn", background: "#cfdfe9|#0e1621", libraries: { libraries in
+        screen = try app.screen("chat.history.list.drawn", background: Self.background, libraries: { libraries in
             libraries.implement("app.rowData") { cache.value($0.first?.asInt ?? 0) }
         })
         media.changed = { [weak self] in
@@ -158,9 +160,9 @@ final class ClientHistory {
         screen.opened = { [weak self] in self?.visit($0) }
         let labels = labels
         disposables.add((combineLatest(account.postbox.peerView(id: peerId), thread?.data ?? .single(nil)) |> deliverOnMainQueue).start(next: { [weak self] view, topic in
+            self?.known = (view, topic)
             self?.header.title = labels.title(peerViewMainPeer(view))
             self?.header.status = labels.status(view)
-            self?.header.writable = peerViewMainPeer(view).map { canSendMessagesToPeer(EnginePeer($0)) } ?? false
             self?.header.attachable = peerId.namespace != Namespaces.Peer.SecretChat
             self?.header.isBot = (peerViewMainPeer(view) as? TelegramUser)?.botInfo != nil
             self?.header.photosBanned = Self.isBanned(peerViewMainPeer(view), .banSendPhotos)
@@ -169,7 +171,7 @@ final class ClientHistory {
             self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
             if let topic {
                 self?.hasTopic = true
-                self?.header.enter(topic, of: peerViewMainPeer(view), settings: view.notificationSettings)
+                self?.header.enter(topic, settings: view.notificationSettings)
             } else if let self, self.hasTopic {
                 return self.delegate?.historyRemoved(self) ?? ()
             }
@@ -260,7 +262,11 @@ final class ClientHistory {
         (peer as? TelegramChannel).map { $0.hasBannedPermission(right) != nil } ?? (peer as? TelegramGroup)?.hasBannedPermission(right) ?? false
     }
 
-    private func present() { delegate?.history(self, header: header) }
+    private func present() {
+        let isEmpty = header.isEmpty && place.threadId == nil
+        header.bar = known.map { ClientBar.of($0.view.peers[$0.view.peerId], main: peerViewMainPeer($0.view), cached: $0.view.cachedData, topic: $0.topic, isEmpty: isEmpty, labels: labels) }
+        delegate?.history(self, header: header)
+    }
 
     private func load(_ signal: Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>) {
         loading = true

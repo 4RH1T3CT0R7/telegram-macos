@@ -105,7 +105,7 @@ DOCUMENTS = {
     "chat.call.presentation": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
     **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit settings.logout settings.about".split()},
     **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "settings.folders settings.folders.folder settings.folders.icon sidebar.folder.actions".split()},
-    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu input.keyboard input.keyboard.view".split()},
+    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu input input.keyboard input.keyboard.view input.state".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "app.peer_picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},

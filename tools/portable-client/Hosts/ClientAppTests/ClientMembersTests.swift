@@ -145,6 +145,10 @@ final class ClientMembersTests: SampleProfileTests {
 
             func add(_ person: PeerId, to peer: Peer) -> Signal<ClientMember?, ClientFailure> { .never() }
 
+            func join(_ id: PeerId) -> Signal<Never, ClientFailure> { .never() }
+
+            func unblock(_ id: PeerId) -> Signal<Never, ClientFailure> { .never() }
+
             func change(_ action: ClientMemberAction, _ person: PeerId, in peer: Peer, rights: TelegramChatAdminRightsFlags) -> Signal<ClientMember?, ClientFailure> {
                 Signal { subscriber in
                     self.answers.append((person, subscriber))

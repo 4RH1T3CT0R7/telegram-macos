@@ -56,7 +56,7 @@ final class ClientAppTests: XCTestCase {
 
     private static let size = CGSize(width: 900, height: 640)
 
-    private static let chat: [String: Value] = ["stage": "main", "chat": ["title": "Ada Park", "status": "", "typing": "", "writable": true, "muted": false]]
+    private static let chat: [String: Value] = ["stage": "main", "chat": ["title": "Ada Park", "status": "", "typing": ""]]
 
     func testShiftEnterStartsANewLineAndEnterSends() throws {
         let window = try sample().screen("client.window", state: Self.chat, libraries: { _ in })
@@ -201,7 +201,7 @@ final class ClientAppTests: XCTestCase {
     func testTheSearchGetsTheFocusBackWhenTheChatTakesNoMessages() throws {
         let app = try sample(), window = try XCTUnwrap(app.window)
         _ = try embed("Text(\"Result\")", "search", app)
-        app.show(["stage": "main", "searching": true, "chat": ["title": "News", "status": "", "typing": "", "writable": false, "muted": false]])
+        app.show(["stage": "main", "searching": true, "chat": ["title": "News", "status": "", "typing": ""], "bar": true])
         app.focus("draft")
         window.frame(Self.size, scale: 1, time: 0)
         click(CGPoint(x: 100, y: 400), window, at: 1)

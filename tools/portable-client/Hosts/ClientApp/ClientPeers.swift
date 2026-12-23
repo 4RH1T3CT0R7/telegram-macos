@@ -7,14 +7,17 @@ protocol ClientPeers: AnyObject {
     func search(_ text: String) -> Signal<[Peer], NoError>
     func members(_ id: PeerId, after offset: Int) -> Signal<[ClientMember]?, NoError>
     func add(_ person: PeerId, to peer: Peer) -> Signal<ClientMember?, ClientFailure>
+    func join(_ id: PeerId) -> Signal<Never, ClientFailure>
+    func unblock(_ id: PeerId) -> Signal<Never, ClientFailure>
     func change(_ action: ClientMemberAction, _ person: PeerId, in peer: Peer, rights: TelegramChatAdminRightsFlags) -> Signal<ClientMember?, ClientFailure>
 }
 
 final class ClientEnginePeers: ClientPeers {
     private let engine: TelegramEngine
     private let peers: TelegramEngine.Peers
+    private let blocked: BlockedPeersContext
 
-    init(_ engine: TelegramEngine) { (self.engine, peers) = (engine, engine.peers) }
+    init(_ engine: TelegramEngine, blocked: BlockedPeersContext) { (self.engine, peers, self.blocked) = (engine, engine.peers, blocked) }
 
     private static func isGroup(_ peer: Peer) -> Bool {
         if case .broadcast? = (peer as? TelegramChannel)?.info { return false }
@@ -32,6 +35,15 @@ final class ClientEnginePeers: ClientPeers {
         let group = Self.isGroup(peer)
         return peers.addChannelMember(peerId: peer.id, memberId: person) |> map { ClientMember($0.1.participant) } |> mapError { ClientFailure($0, person, group: group) }
     }
+
+    func join(_ id: PeerId) -> Signal<Never, ClientFailure> {
+        peers.joinChannel(peerId: id, hash: nil) |> mapError { ClientFailure($0) } |> mapToSignal { result -> Signal<Never, ClientFailure> in
+            if case .webView = result { return .fail(.text("MediaCell.Unsupported")) }
+            return .complete()
+        }
+    }
+
+    func unblock(_ id: PeerId) -> Signal<Never, ClientFailure> { blocked.remove(peerId: id) |> mapError { _ in .text("UnknownError") } }
 
     func change(_ action: ClientMemberAction, _ person: PeerId, in peer: Peer, rights: TelegramChatAdminRightsFlags) -> Signal<ClientMember?, ClientFailure> {
         let unknown = ClientFailure.text("UnknownError"), group = Self.isGroup(peer), basic = peer is TelegramGroup

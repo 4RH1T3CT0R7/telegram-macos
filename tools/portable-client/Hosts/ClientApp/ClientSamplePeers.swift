@@ -37,6 +37,19 @@ final class ClientSamplePeers: ClientPeers {
         }
     }
 
+    func join(_ id: PeerId) -> Signal<Never, ClientFailure> {
+        edit { transaction in
+            guard let left = transaction.getPeer(id) as? TelegramChannel else { return }
+            transaction.updatePeersInternal([ClientSample.channel(id.id._internalGetInt64Value(), left.title, left.info, flags: left.flags)]) { $1 }
+        }
+    }
+
+    func unblock(_ id: PeerId) -> Signal<Never, ClientFailure> { edit { $0.updatePeerCachedData(peerIds: [id]) { ($1 as? CachedUserData)?.withUpdatedIsBlocked(false) ?? $1 } } }
+
+    private func edit(_ change: @escaping (Transaction) -> Void) -> Signal<Never, ClientFailure> {
+        answer { [postbox] in postbox.transaction { change($0) } |> castError(ClientFailure.self) |> ignoreValues }
+    }
+
     func change(_ action: ClientMemberAction, _ person: PeerId, in peer: Peer, rights: TelegramChatAdminRightsFlags) -> Signal<ClientMember?, ClientFailure> {
         answer { [self] in
             if peer is TelegramGroup {
