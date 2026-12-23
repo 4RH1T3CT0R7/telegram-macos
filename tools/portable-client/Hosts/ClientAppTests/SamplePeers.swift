@@ -17,8 +17,8 @@ enum SamplePeers {
                      emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
-    static func group(_ number: Int64, members: Int) -> TelegramGroup {
-        TelegramGroup(id: id(number, Namespaces.Peer.CloudGroup), title: "Group", photo: [], participantCount: members, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 1)
+    static func group(_ number: Int64, members: Int, _ membership: TelegramGroupMembership = .Member, banned: TelegramChatBannedRightsFlags = []) -> TelegramGroup {
+        TelegramGroup(id: id(number, Namespaces.Peer.CloudGroup), title: "Group", photo: [], participantCount: members, role: .member, membership: membership, flags: [], defaultBannedRights: TelegramChatBannedRights(flags: banned, untilDate: 0), migrationReference: nil, creationDate: 0, version: 1)
     }
 
     static func channel(_ number: Int64) -> TelegramChannel {

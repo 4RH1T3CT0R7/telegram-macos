@@ -68,10 +68,10 @@ final class SampleProfile {
 }
 
 extension SamplePeers {
-    static func channel(_ number: Int64, _ rights: TelegramChatAdminRightsFlags?, owner: Bool = false, broadcast: Bool = false, _ status: TelegramChannelParticipationStatus = .member, banned: TelegramChatBannedRightsFlags = []) -> TelegramChannel {
+    static func channel(_ number: Int64, _ rights: TelegramChatAdminRightsFlags?, owner: Bool = false, broadcast: Bool = false, _ status: TelegramChannelParticipationStatus = .member, banned: TelegramChatBannedRightsFlags = [], personal: TelegramChatBannedRights? = nil) -> TelegramChannel {
         TelegramChannel(id: id(number, Namespaces.Peer.CloudChannel), accessHash: nil, title: "", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: status,
                         info: broadcast ? .broadcast(TelegramChannelBroadcastInfo(flags: [])) : .group(TelegramChannelGroupInfo(flags: [])), flags: owner ? [.isCreator] : [], restrictionInfo: nil,
-                        adminRights: rights.map { TelegramChatAdminRights(rights: $0) }, bannedRights: nil, defaultBannedRights: TelegramChatBannedRights(flags: banned, untilDate: 0), usernames: [], storiesHidden: nil, nameColor: nil,
+                        adminRights: rights.map { TelegramChatAdminRights(rights: $0) }, bannedRights: personal, defaultBannedRights: TelegramChatBannedRights(flags: banned, untilDate: 0), usernames: [], storiesHidden: nil, nameColor: nil,
                         backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
 }

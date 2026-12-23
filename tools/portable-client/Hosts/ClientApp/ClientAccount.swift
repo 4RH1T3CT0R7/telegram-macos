@@ -36,7 +36,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let sampleWeb = ValuePromise(ClientSample.webSessions, ignoreRepeated: false)
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
     private let watching = DisposableSet()
-    private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
+    lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine, blocked: blocked)
     private(set) lazy var topics = ClientTopicWrites(engine, store: sample ? ClientSampleTopics(account) : ClientEngineTopics(engine))
     private(set) lazy var schedule: ClientSchedule = sample ? ClientSampleSchedule(account.postbox) : ClientEngineSchedule(engine)
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })

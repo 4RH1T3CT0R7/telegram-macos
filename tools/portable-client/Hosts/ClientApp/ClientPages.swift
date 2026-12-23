@@ -28,6 +28,7 @@ final class ClientPages {
     var leave: (PeerId) -> Void = { _ in }
     var folder: (Int32) -> Void = { _ in }
     var topic: (PeerAndThreadId) -> Void = { _ in }
+    var join: (PeerId) -> Void = { _ in }
     var emoji: (String, Canvas, CGRect, Screen?) -> Bool = { _, _, _, _ in false }
     var icon: (String, Canvas, CGRect, Screen?) -> Bool = { _, _, _, _ in false }
     weak var media: ClientMedia?
@@ -205,7 +206,7 @@ final class ClientPages {
         case ("member", _): if let member = Int64(value) { profile(PeerId(member)) }
         case ("action", "message"): chat(id)
         case ("action", "mute"): let _ = engine.peers.togglePeerMuted(peerId: id, threadId: place.threadId).start()
-        case ("action", "join"): let _ = engine.peers.joinChannel(peerId: id, hash: nil).start()
+        case ("action", "join"): join(id)
         case ("action", "leave"): leave(id)
         case ("action", "block"):
             let _ = (account.account.postbox.transaction { ($0.getPeerCachedData(peerId: id) as? CachedUserData)?.isBlocked == true } |> mapToSignal { engine.privacy.requestUpdatePeerIsBlocked(peerId: id, isBlocked: !$0) }).start()

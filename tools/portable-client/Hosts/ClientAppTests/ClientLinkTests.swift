@@ -41,7 +41,7 @@ final class ClientLinkTests: XCTestCase {
 
     private func draft(_ run: SampleApp) -> String? { run.app.window?.value("draft").asString }
 
-    private func isStart(_ run: SampleApp) -> Bool { run.app.window?.value("chat").fields?["start"] == true }
+    private func isStart(_ run: SampleApp) -> Bool { run.app.window?.value("bar") == true && run.shows("Start") }
 
     private func sent(_ run: SampleApp, to id: PeerId) -> [String] {
         first(run.account.postbox.transaction { transaction in
@@ -107,10 +107,10 @@ final class ClientLinkTests: XCTestCase {
     func testABotStartsOnlyWhenItsButtonIsPressed() throws {
         let run = try SampleApp(self, opensSettings: false), bot = ClientSample.bot.id
         run.app.visit("https://t.me/kite_helper_bot?start=flight-7")
-        try run.settle("start") { title(run) == "Kite Helper" && isStart(run) && run.shows("chat-start") }
+        try run.settle("start") { title(run) == "Kite Helper" && isStart(run) }
         XCTAssertFalse(run.shows("composer"))
         XCTAssertEqual(sent(run, to: bot), [])
-        try run.tap("chat-start")
+        try run.tap("Start")
         try run.settle("message") { sent(run, to: bot) == ["/start"] && run.shows("composer") }
         run.app.visit("tg://resolve?domain=kite_helper_bot")
         run.draw(20)

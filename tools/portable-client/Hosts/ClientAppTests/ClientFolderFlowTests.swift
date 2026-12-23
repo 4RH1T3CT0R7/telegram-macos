@@ -159,9 +159,9 @@ final class ClientFolderFlowTests: XCTestCase {
         let sample = try start()
         try openForum(sample)
         _ = try enter(2, sample)
-        try sample.settle("a closed topic") { sample.shows("chat-closed") }
+        try sample.settle("a closed topic") { sample.shows("The topic is closed") && !sample.shows("draft") }
         _ = try enter(5, sample)
-        try sample.settle("an open topic") { !sample.shows("chat-closed") && sample.app.window?.value("chat").fields?["writable"] == true }
+        try sample.settle("an open topic") { sample.shows("draft") }
     }
 
     func testWhatIsDeletedWhileOpenIsLeft() throws {
