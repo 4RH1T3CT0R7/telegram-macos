@@ -14,6 +14,7 @@ final class ClientComposer: FieldEditing {
     private let editor = DesktopTextEditor()
     private let write: (FieldText) -> Void
     private let changed: () -> Void
+    weak var suggestions: ClientSuggestions?
 
     init(write: @escaping (FieldText) -> Void, changed: @escaping () -> Void = {}) {
         (self.write, self.changed) = (write, changed)
@@ -35,16 +36,22 @@ final class ClientComposer: FieldEditing {
     private func push() {
         write(kept)
         changed()
+        suggestions?.update()
     }
 
     var canUndo: Bool { editor.canUndo }
     var canRedo: Bool { editor.canRedo }
 
+    func insert(_ text: Updated_ChatTextInputState, over range: Range<Int>) { editor.replaceText(in: NSRange(range), with: chatInputStateText(text.string, attributes: text.attributes)) }
+
     func take(_ edit: LoomTextEdit) -> FieldText? {
-        editor.take(DesktopTextState(text: edit.text, selection: NSRange(edit.selection), marked: edit.marked.map { NSRange($0) })) ? nil : kept
+        let before = editor.state
+        defer { if editor.state != before { suggestions?.update() } }
+        return editor.take(DesktopTextState(text: edit.text, selection: NSRange(edit.selection), marked: edit.marked.map { NSRange($0) })) ? nil : kept
     }
 
     func key(_ name: String, modifiers: UInt32) -> Bool {
+        if ["up", "down", "enter"].contains(name), modifiers & 31 == 0, !editor.hasMarkedText(), suggestions?.key(name) == true { return true }
         let shift = modifiers & 1 != 0, command = modifiers & 16 != 0
         switch (name, shift) {
         case ("z", false): editor.undo()
@@ -112,7 +119,7 @@ extension Updated_ChatTextInputState {
 
     var formatted: ClientFormattedText {
         let sent = textInputState().subInputState(from: NSRange(location: 0, length: length))
-        return ClientFormattedText(text: sent.inputText, entities: sent.messageTextEntities([]).sorted { $0.range.lowerBound == $1.range.lowerBound ? $0.range.upperBound < $1.range.upperBound : $0.range.lowerBound < $1.range.lowerBound })
+        return ClientFormattedText(text: sent.inputText, entities: sent.messageTextEntities().sorted { $0.range.lowerBound == $1.range.lowerBound ? $0.range.upperBound < $1.range.upperBound : $0.range.lowerBound < $1.range.lowerBound })
     }
 }
 

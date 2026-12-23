@@ -6,6 +6,7 @@ import TelegramCore
 protocol ClientPeers: AnyObject {
     func search(_ text: String) -> Signal<[Peer], NoError>
     func members(_ id: PeerId, after offset: Int) -> Signal<[ClientMember]?, NoError>
+    func members(_ id: PeerId, matching text: String) -> Signal<[Peer], NoError>
     func add(_ person: PeerId, to peer: Peer) -> Signal<ClientMember?, ClientFailure>
     func change(_ action: ClientMemberAction, _ person: PeerId, in peer: Peer, rights: TelegramChatAdminRightsFlags) -> Signal<ClientMember?, ClientFailure>
 }
@@ -25,6 +26,15 @@ final class ClientEnginePeers: ClientPeers {
 
     func members(_ id: PeerId, after offset: Int) -> Signal<[ClientMember]?, NoError> {
         peers.channelMembers(peerId: id, category: .recent(.all), offset: Int32(clamping: offset), limit: Int32(ClientMemberList.page)) |> map { $0?.map { ClientMember($0.participant) } }
+    }
+
+    func members(_ id: PeerId, matching text: String) -> Signal<[Peer], NoError> {
+        guard id.namespace == Namespaces.Peer.CloudChannel else { return peers.searchGroupMembers(peerId: id, query: text) |> map { $0.map { $0._asPeer() } } }
+        return engine.data.get(TelegramEngine.EngineData.Item.Peer.CachedData(id: id)) |> mapToSignal { [peers] cached in
+            let count = (cached as? CachedChannelData)?.participantsSummary.memberCount ?? .max, isWhole = text.isEmpty || count <= ClientMemberList.page
+            let found = peers.channelMembers(peerId: id, category: .recent(isWhole ? .all : .search(text))) |> map { ($0 ?? []).map { $0.peer._asPeer() } }
+            return isWhole ? found : found |> delay(0.2, queue: .mainQueue())
+        }
     }
 
     func add(_ person: PeerId, to peer: Peer) -> Signal<ClientMember?, ClientFailure> {

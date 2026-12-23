@@ -143,6 +143,8 @@ final class ClientMembersTests: SampleProfileTests {
 
             func members(_ id: PeerId, after offset: Int) -> Signal<[ClientMember]?, NoError> { .single((2 ... 4).map { ClientMember(GroupParticipant.member(id: SamplePeers.id($0), invitedBy: id, invitedAt: 0, rank: nil)) }) }
 
+            func members(_ id: PeerId, matching text: String) -> Signal<[Peer], NoError> { .never() }
+
             func add(_ person: PeerId, to peer: Peer) -> Signal<ClientMember?, ClientFailure> { .never() }
 
             func change(_ action: ClientMemberAction, _ person: PeerId, in peer: Peer, rights: TelegramChatAdminRightsFlags) -> Signal<ClientMember?, ClientFailure> {

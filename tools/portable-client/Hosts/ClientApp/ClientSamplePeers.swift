@@ -28,6 +28,12 @@ final class ClientSamplePeers: ClientPeers {
         answer { [self] in .single((rosters[id] ?? []).dropFirst(offset).prefix(ClientMemberList.page).map { ClientMember($0) }) }
     }
 
+    func members(_ id: PeerId, matching text: String) -> Signal<[Peer], NoError> {
+        postbox.transaction { [rosters] transaction in
+            (rosters[id]?.map(\.peerId) ?? (transaction.getPeerCachedData(peerId: id) as? CachedGroupData)?.participants?.participants.map(\.peerId) ?? []).compactMap(transaction.getPeer)
+        }
+    }
+
     func add(_ person: PeerId, to peer: Peer) -> Signal<ClientMember?, ClientFailure> {
         answer { [self] in
             guard person != refusing else { return .fail(.restricted(person)) }

@@ -61,7 +61,7 @@ final class ClientApp {
         }
         self.window = window
         Desktop.back = { [weak self] in self?.escape() ?? false }
-        Desktop.taken = { [weak self] in self?.scroll($0) ?? false }
+        Desktop.taken = { [weak self] in self?.take($0) ?? false }
     }
 
     private func placeFocus() {
@@ -76,14 +76,21 @@ final class ClientApp {
 
     private var isEditing: Bool { window?.editing == true || screens.values.contains(where: \.editing) }
 
-    private func scroll(_ name: String) -> Bool {
-        guard ["pageup", "pagedown"].contains(name), let window, let history = screens["history"], !screens.values.contains(where: \.editing) else { return false }
-        guard !window.value("finding").isTruthy, ["page", "menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) else { return false }
+    private var isWriting: Bool {
+        guard let window, !window.value("finding").isTruthy, !screens.values.contains(where: \.editing) else { return false }
+        return ["page", "menu", "dialog", "modal"].allSatisfy { window.value($0) == .null }
+    }
+
+    private func take(_ name: String) -> Bool {
+        guard ["pageup", "pagedown", "tab"].contains(name), isWriting else { return false }
+        if name == "tab" { return main?.suggestions?.key(name) == true }
+        guard let history = screens["history"] else { return false }
         history.key(name, modifiers: 0)
         return true
     }
 
     private func escape() -> Bool {
+        if isWriting, main?.suggestions?.key("escape") == true { return true }
         if let settings = screens["settings"], settings.editing, let window, ["menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) {
             settings.show(["query": ""])
             settings.key("escape", modifiers: 0)
@@ -155,7 +162,7 @@ final class ClientApp {
         toasting = nil
         window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "", "sharing": "",
                       "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null,
-                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": ""])
+                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": "", "suggestions": 0])
     }
 
     private func apply(_ state: ClientSession.State) {
