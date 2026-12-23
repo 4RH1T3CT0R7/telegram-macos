@@ -38,11 +38,12 @@ extension ClientSample {
         let own: PeerId
         let peer: PeerId
         var thread: Int64?
+        var attributes: [MessageAttribute] = []
 
         func write(_ lines: [(id: Int32, author: PeerId, minutes: Int32, text: String, media: [Media])]) {
             let _ = transaction.addMessages(lines.map { line in
                 StoreMessage(id: MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: line.id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: now - line.minutes * 60,
-                             flags: line.author == own ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: line.author, text: line.text, attributes: [], media: line.media)
+                             flags: line.author == own ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: line.author, text: line.text, attributes: attributes, media: line.media)
             }, location: .UpperHistoryBlock)
             for thread in Set([nil, thread]) { transaction.closeHistoryRange(peerId: peer, threadId: thread, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1) }
         }
@@ -59,8 +60,8 @@ extension ClientSample {
         let empty = MessageId(peerId: PeerId(namespace: Namespaces.Peer.Empty, id: PeerId.Id._internalFromInt64Value(0)), namespace: Namespaces.Message.Cloud, id: 1)
         transaction.replaceChatListHole(groupId: Namespaces.PeerGroup.archive, index: MessageIndex(id: empty, timestamp: Int32.max - 1), hole: nil)
         for (index, peer) in quiet.enumerated() {
-            let chat = Writer(transaction: transaction, now: now, own: own, peer: peer.id)
-            chat.write([(1, peer.id, Int32(14_000 + index * 2_900), neighbours[index].text, [])])
+            let chat = Writer(transaction: transaction, now: now, own: own, peer: peer.id, attributes: index == 1 ? [MediaSpoilerMessageAttribute()] : [])
+            chat.write([(1, peer.id, Int32(14_000 + index * 2_900), neighbours[index].text, index < 2 ? ClientSampleChannels.photo(index, id: Int64(9200 + index)) : [])])
             chat.list(last: 1)
         }
         for (index, peer) in archived.enumerated() {

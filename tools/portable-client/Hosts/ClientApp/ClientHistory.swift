@@ -524,7 +524,7 @@ final class ClientHistory {
     }
 
     private func look(_ list: Element) {
-        var y = top(list), last: MessageId?, reachesEnd = later == nil
+        var y = top(list), last: MessageId?, reachesEnd = later == nil, seen = Set<MessageId>()
         for row in rows {
             y += row.height.rounded(.up)
             if y > list.frame.height + 8 {
@@ -532,7 +532,9 @@ final class ClientHistory {
                 break
             }
             last = row.tiles.last?.id ?? messages[row.key] ?? last
+            if y > 0 { seen.formUnion(row.tiles.map(\.id) + [messages[row.key]].compactMap { $0 }) }
         }
+        notice(seen)
         if let index = reachesEnd ? entries.last?.index : entries.last(where: { $0.message.id == last })?.index { markRead(index) }
         guard !loading else { return }
         if earlier != nil, list.scrollOffset.y < 600, let first = entries.first?.index {
@@ -545,6 +547,19 @@ final class ClientHistory {
     private func request(_ index: MessageHistoryAnchorIndex) {
         loading = true
         DispatchQueue.main.async { [weak self] in self?.load(around: index) }
+    }
+
+    private func notice(_ ids: Set<MessageId>) {
+        guard !isQuiet, presence.isUsed else { return }
+        let seen = entries.map(\.message).filter { ids.contains($0.id) }, tracker: AccountViewTracker = account.viewTracker
+        let mentions = seen.filter { message in
+            message.attributes.contains { ($0 as? ConsumablePersonalMentionMessageAttribute).map { !$0.consumed && !$0.pending } == true } && !message.attributes.contains { ($0 as? ConsumableContentMessageAttribute)?.consumed == false }
+        }.map(\.id)
+        let answers = seen.filter { message in
+            message.attributes.contains { ($0 as? ReactionsMessageAttribute)?.hasUnseen == true } || message.media.contains { ($0 as? TelegramMediaPoll)?.results.hasUnseenVotes == true }
+        }.map(\.id)
+        if !mentions.isEmpty { tracker.updateMarkMentionsSeenForMessageIds(messageIds: Set(mentions)) }
+        if !answers.isEmpty { tracker.updateMarkReactionsAndVotesSeenForMessageIds(messageIds: Set(answers)) }
     }
 
     private func markRead(_ index: MessageIndex) {

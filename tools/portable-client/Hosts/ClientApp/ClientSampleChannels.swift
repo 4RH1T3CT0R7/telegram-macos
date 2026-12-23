@@ -75,6 +75,8 @@ enum ClientSampleChannels {
         }
     }
 
+    static func photo(_ index: Int, id: Int64) -> [Media] { media(.photo(index), id) }
+
     static func tags(_ media: [Media], _ attributes: [MessageAttribute] = []) -> MessageTags {
         tagsForStoreMessage(incoming: true, attributes: attributes, media: media, textEntities: attributes.lazy.compactMap { ($0 as? TextEntitiesMessageAttribute)?.entities }.first, isPinned: false).0
     }

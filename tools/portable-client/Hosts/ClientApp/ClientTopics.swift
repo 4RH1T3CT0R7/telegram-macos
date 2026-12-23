@@ -8,6 +8,7 @@ struct ClientTopic {
     let id: Int64
     let data: MessageHistoryThreadData
     let message: Message?
+    var counters: [MessageCounterKind: MessageCounterStats] = [:]
     var isPinned = false
     var isMuted = false
 }
@@ -45,10 +46,12 @@ final class ClientTopics {
     private let engine: TelegramEngine
     private let labels: ClientLabels
     private let media: ClientMedia
+    private let shell: Screen
     private var icons: [String: Screen] = [:]
 
-    init(_ app: ClientApp, account: Account, media: ClientMedia) {
+    init(_ app: ClientApp, account: Account, media: ClientMedia) throws {
         (self.app, self.account, self.media) = (app, account, media)
+        shell = try app.screen("chatlist.shell", libraries: { _ in })
         engine = TelegramEngine(account: account)
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
     }
@@ -66,25 +69,33 @@ final class ClientTopics {
     }
 
     func forum(_ peerId: PeerId) -> Signal<ClientForum, NoError> {
-        let key = PostboxViewKey.messageHistoryThreadIndex(id: peerId, summaryComponents: ChatListEntrySummaryComponents(counterKinds: [])), chat = PostboxViewKey.basicPeer(peerId)
+        let key = PostboxViewKey.messageHistoryThreadIndex(id: peerId, summaryComponents: ChatListEntrySummaryComponents(counterKinds: [.mention, .reaction, .pollVote])), chat = PostboxViewKey.basicPeer(peerId)
         return account.postbox.combinedView(keys: [key, chat]) |> map { views in
             guard let view = views.views[key] as? MessageHistoryThreadIndexView else { return ClientForum(isLoading: true) }
             let peer = (views.views[chat] as? BasicPeerView)?.peer, isManaged = (peer as? TelegramChannel)?.hasPermission(.manageTopics) == true
             return ClientForum(peer: peer, isLoading: view.isLoading, topics: view.items.compactMap { item in
                 guard let data = item.info.get(MessageHistoryThreadData.self), !data.isHidden || isManaged else { return nil }
-                return ClientTopic(id: item.id, data: data, message: item.topMessage, isPinned: item.pinnedIndex != nil, isMuted: data.isMuted(in: view.peerNotificationSettings))
+                return ClientTopic(id: item.id, data: data, message: item.topMessage, counters: item.messageCounters, isPinned: item.pinnedIndex != nil, isMuted: data.isMuted(in: view.peerNotificationSettings))
             })
         }
     }
 
-    func row(_ topic: ClientTopic, of peerId: PeerId, typing: String) -> [String: Value] {
-        let title = topic.data.info.title, unread = topic.data.incomingUnreadCount
+    func marks(_ counters: [MessageCounterKind: MessageCounterStats], unread: Int32, isMarked: Bool, activity: ClientActivity?) -> [String: Value] {
+        func has(_ kind: MessageCounterKind) -> Value { .bool((counters[kind]?.count ?? 0) > 0) }
+        shell.send("unreadBadge", [.int(Int(unread)), .bool(isMarked), has(.mention), false])
+        return ["mention": has(.mention), "reaction": has(.reaction), "poll": has(.pollVote), "badge": shell.value("decision"), "typing": .string(activity?.text ?? ""),
+                "activity": activity.map { ["kind": .int($0.kind), "text": .string($0.text)] } ?? .null]
+    }
+
+    func row(_ topic: ClientTopic, of peerId: PeerId, activity: ClientActivity?) -> [String: Value] {
+        let title = topic.data.info.title, id = PeerAndThreadId(peerId: peerId, threadId: topic.id).row
+        let facts = marks(topic.counters, unread: topic.data.incomingUnreadCount, isMarked: topic.data.isMarkedUnread, activity: activity)
         let fields: [String: Value] = [
-            "id": .string(PeerAndThreadId(peerId: peerId, threadId: topic.id).row), "kind": "chat", "peerKind": "topic", "peerId": .string(String(peerId.toInt64())), "avatar": "", "title": .string(title), "titleColor": "text", "label": .string(title),
-            "topicIcon": .string(ClientTopicIcon.suffix(topic.id, topic.data.info)), "topic": "", "inset": 50, "typing": .string(typing), "badge": .string(unread > 0 ? String(unread) : topic.data.isMarkedUnread ? " " : ""),
+            "id": .string(id), "kind": "chat", "peerKind": "topic", "peerId": .string(String(peerId.toInt64())), "avatar": "", "title": .string(title), "titleColor": "text", "label": .string(title),
+            "topicIcon": .string(ClientTopicIcon.suffix(topic.id, topic.data.info)), "topic": "", "inset": 50, "mediaPreviews": media.previews(topic.message.map { [$0] } ?? [], of: id),
             "tags": [], "timer": "", "canMove": false, "pinned": .bool(topic.isPinned), "muted": .bool(topic.isMuted), "online": false, "closed": .bool(topic.data.isClosed && topic.message != nil), "closedTopic": .bool(topic.data.isClosed),
         ]
-        var row = labels.line(topic.message, group: true).merging(fields) { $1 }
+        var row = labels.line(topic.message, group: true).merging(facts) { $1 }.merging(fields) { $1 }
         if row["sending"] != nil { row["outgoingRead"] = .bool(topic.message.map { $0.id.id <= topic.data.maxOutgoingReadId } ?? false) }
         return row
     }
@@ -170,8 +181,11 @@ extension ClientLabels {
     func line(_ message: Message?, group: Bool) -> [String: Value] {
         let incoming = message?.effectivelyIncoming(account) ?? true, event = message.flatMap { self.event($0) }, isService = event != nil
         let sender = !group || isService ? "" : incoming ? message?.author.map(title) ?? "" : text("ChatList.You")
+        let isPictured = message?.text.isEmpty == false && message?.containsSecretMedia == false && message?.media.contains { media in
+            media is TelegramMediaImage || (media as? TelegramMediaFile).map { $0.isVideo && !$0.isAnimated && !$0.isInstantVideo } == true
+        } == true
         var line: [String: Value] = ["date": .string(message.map { brief($0.timestamp) } ?? ""), "senderName": .string(sender), "senderAvatar": "", "failed": .bool(message?.flags.contains(.Failed) == true),
-                                     "text": event?.runs.map(Value.list) ?? [["text": .string(message.map { preview($0).replacingOccurrences(of: "\n", with: " ") } ?? "")]]]
+                                     "text": event?.runs.map(Value.list) ?? [["text": .string(message.map { (isPictured ? veiled($0) : preview($0)).replacingOccurrences(of: "\n", with: " ") } ?? "")]]]
         if let message, !incoming, !isService, message.id.peerId != account { line["sending"] = .bool(message.flags.contains(.Unsent) || message.flags.contains(.Sending)) }
         return line
     }
