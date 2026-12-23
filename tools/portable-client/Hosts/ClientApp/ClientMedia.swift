@@ -60,6 +60,7 @@ final class ClientMedia {
     static let emoji = "client-emoji:"
     static let button = "client-button:"
     private static let reaction = "chat-reaction-emoji:"
+    private static let preview = "client-preview:"
     private static let loopLimit: Int64 = 20 << 20
 
     let pictures: ClientPictures
@@ -74,6 +75,7 @@ final class ClientMedia {
     private let films = ClientFilms()
     private let disposables = DisposableSet()
     private var items: [String: ClientItem] = [:]
+    private var stills: [String: ClientSharedStill] = [:]
     private var customs: [Int64: ClientItem] = [:]
     private var wanted = Set<Int64>()
     private var asked = Set<Int64>()
@@ -104,6 +106,22 @@ final class ClientMedia {
         item.isGuarded = isProtected(message) || message.containsSecretMedia
         item.isConsumed = message.attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first?.consumed ?? true
         return item
+    }
+
+    private static func isPreviewed(_ media: Media) -> Bool {
+        if let image = media as? TelegramMediaImage { return !image.representations.isEmpty }
+        return (media as? TelegramMediaFile).map { $0.isVideo && !$0.isInstantVideo && !$0.isSticker && !$0.isVideoSticker && $0.dimensions != nil } ?? false
+    }
+
+    func previews(_ messages: [Message], of row: String) -> Value {
+        let open = messages.filter { message in
+            message.id.peerId.namespace != Namespaces.Peer.SecretChat && !message.containsSecretMedia && !message.attributes.contains { $0 is MediaSpoilerMessageAttribute } && message.media.contains(where: Self.isPreviewed)
+        }
+        return .list(open.prefix(3).enumerated().map { index, message in
+            let key = "\(Self.preview)\(row)#\(index)", file = message.media.lazy.compactMap { $0 as? TelegramMediaFile }.first
+            stills[key] = ClientSharedStill(message)
+            return ["image": .string("\(key)#\(ClientSharedRow.key(message.id)).\(message.stableVersion)"), "spoiler": false, "protected": .bool(isProtected(message)), "play": .bool(file?.isAnimated == false), "videoLayout": .null]
+        })
     }
 
     func isProtected(_ message: Message) -> Bool {
@@ -280,6 +298,10 @@ final class ClientMedia {
         if name.hasPrefix(Self.button) {
             let key = String(name.dropFirst(Self.button.count))
             screen?.symbol(player?.key == key && player?.state == .playing ? "client.pause" : "client.play", canvas, rect)
+            return true
+        }
+        if name.hasPrefix(Self.preview) {
+            if let cut = name.lastIndex(of: "#") { _ = stills[String(name[..<cut])]?.draw(pictures, canvas, rect) }
             return true
         }
         guard name.hasPrefix(Self.prefix) else { return false }

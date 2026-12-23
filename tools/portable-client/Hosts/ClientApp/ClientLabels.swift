@@ -4,6 +4,11 @@ import LoomCore
 import Postbox
 import TelegramCore
 
+struct ClientActivity: Equatable {
+    let kind: Int
+    let text: String
+}
+
 final class ClientLabels {
     private let strings: Environment
     let account: PeerId
@@ -242,18 +247,22 @@ final class ClientLabels {
         }
     }
 
-    func activity(_ active: [(Peer?, PeerInputActivity)], group: Bool) -> String {
-        guard let (peer, first) = active.first(where: { Self.verb($0.1) != nil }), let verb = Self.verb(first) else { return "" }
-        guard group else { return text("Peer.Activity.User." + verb) }
+    func activity(_ active: [(Peer?, PeerInputActivity)], group: Bool) -> String { doing(active, group: group)?.text ?? "" }
+
+    func doing(_ active: [(Peer?, PeerInputActivity)], group: Bool) -> ClientActivity? {
+        guard let (peer, first) = active.first(where: { Self.verb($0.1) != nil }), let verb = Self.verb(first) else { return nil }
+        guard group else { return ClientActivity(kind: Self.kind(verb), text: text("Peer.Activity.User." + verb)) }
         if active.count == 2, let other = Self.verb(active[1].1), other != verb {
-            return active.map { peer, _ in
+            return ClientActivity(kind: 1, text: active.map { peer, _ in
                 if let name = (peer as? TelegramUser)?.firstName, !name.isEmpty { return name }
                 return person(peer)
-            }.joined(separator: ", ")
+            }.joined(separator: ", "))
         }
-        let others = active.count - 1
-        return others > 0 ? text("Peer.Activity.Chat.Multi.\(verb)1", person(peer), String(others)) : text("Peer.Activity.Chat." + verb, person(peer))
+        let others = active.count - 1, shared = active.allSatisfy { Self.verb($0.1) == verb } ? verb : "TypingText"
+        return ClientActivity(kind: Self.kind(shared), text: others > 0 ? text("Peer.Activity.Chat.Multi.\(shared)1", person(peer), String(others)) : text("Peer.Activity.Chat." + shared, person(peer)))
     }
+
+    private static func kind(_ verb: String) -> Int { verb.hasPrefix("Sending") ? 2 : verb.hasPrefix("Recording") ? 3 : verb == "ChoosingSticker" ? 4 : 1 }
 
     private static func verb(_ activity: PeerInputActivity) -> String? {
         switch activity {

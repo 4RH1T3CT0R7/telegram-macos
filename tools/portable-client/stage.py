@@ -97,7 +97,7 @@ LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win
 DOCUMENTS = {
     **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "service")},
     "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
-    **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
+    **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "shell", "search", "search-tabs", "folders")},
     **{f"folder.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("sharelink", "sharing")},
     "input.text": "packages/InputDataUI/Sources/InputDataUI/Loom",
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},

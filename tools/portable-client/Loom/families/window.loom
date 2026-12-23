@@ -40,6 +40,35 @@ component ChatListRowContent(compact, height) {
     }
 }
 
+component ChatListTimerBadge(peer, label, size, smooth = false) {
+    let side = smooth ? 70 : 139
+    ZStack {
+        ZStack(alignment: .topLeading) {
+            ZStack { Image("peer:" + peer).frame(width: 50, height: 50).transition("none") }
+                .frame(width: 50, height: 50).scale(side / 50).offset(x: 12 - side / 2, y: side / 2 - 43.5)
+            Rect().fill("#000000").opacity(0.201).frame(width: 21, height: 21)
+        }.frame(width: 21, height: 21)
+        Text(label).font(size: size, weight: .bold).color(.white).lineLimit(1).textAlign(.center)
+        Svg("""<svg viewBox="0 0 21 21"><path d="M10.5 18.25 A7.75 7.75 0 0 1 10.5 2.75 M12.9999 17.8357 A7.75 7.75 0 0 0 14.5021 17.1367 M16.5690 15.3197 A7.75 7.75 0 0 0 17.4548 13.9195 M18.2113 11.2734 A7.75 7.75 0 0 0 18.1995 9.6166 M17.4053 6.9816 A7.75 7.75 0 0 0 16.4996 5.5942 M14.4069 3.8068 A7.75 7.75 0 0 0 12.8949 3.1293" stroke="white" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>""")
+            .frame(width: 21, height: 21)
+    }.frame(width: 21, height: 21).cornerRadius(10.5).clip().pixelCenter("floor").accessibility(role: "none")
+}
+
+component TypingIndicator(kind = 1, color = "grayIcon", base = "card", still = false) {
+    ZStack(alignment: .topLeading) {
+        if kind == 2 { ActivityUploading(color: color, base: base) }
+        else if kind == 3 {
+            Svg("<svg viewBox='0 0 26 20' fill='none' stroke='currentColor' stroke-width='3' stroke-linecap='round'><path d='M8.755 11.455 A5 5 0 0 1 8.755 14.545 M13.511 9.91 A10 10 0 0 1 13.511 16.09'/></svg>")
+                .color(color).frame(width: 26, height: 20)
+        }
+        else if kind == 4 {
+            Svg("<svg viewBox='0 0 24 20' fill='currentColor'><ellipse cx='4' cy='10' rx='3' ry='5.5' fill='none' stroke='currentColor'/><ellipse cx='12' cy='10' rx='3' ry='5.5' fill='none' stroke='currentColor'/><circle cx='2.5' cy='10' r='2'/><circle cx='10.5' cy='10' r='2'/></svg>")
+                .color(color).frame(width: 24, height: 20)
+        }
+        else { ActivityTyping(color: color) }
+    }.frame(width: kind == 4 ? 24 : 26, height: 20).disabled(true).accessibility(role: "none")
+}
+
 component PressRow(kind = "highlight") {
     let hover = kind == "highlight" ? "track@0.5" : pressRowInks[kind] ?? "track@0.5"
     if pressRowMasks[kind] == true {

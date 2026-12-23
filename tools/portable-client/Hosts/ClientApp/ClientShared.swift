@@ -54,6 +54,13 @@ struct ClientSharedStill {
         (stretch, tiny) = (min(3, max(1, long / short)), found.tiny)
     }
 
+    func draw(_ pictures: ClientPictures, _ canvas: Canvas, _ rect: CGRect) -> Bool {
+        let edge = Double(max(rect.width, rect.height)) * Screen.scale * stretch
+        guard let image = pictures.image(resource, edge: edge) ?? tiny.flatMap(pictures.tiny), let whole = ClientShared.cover(rect, image.size) else { return false }
+        image.draw(canvas, rect, picture: whole)
+        return true
+    }
+
     private static func pictured(_ media: Media) -> (media: Media, size: TelegramMediaImageRepresentation, tiny: Data?)? {
         switch media {
         case let image as TelegramMediaImage: return chosen(image.representations).map { (image, $0, image.immediateThumbnailData) }
@@ -193,12 +200,7 @@ final class ClientShared {
 
     func draw(_ name: String, _ canvas: Canvas, _ rect: CGRect) -> Bool {
         guard name.hasPrefix(Self.prefix) else { return false }
-        let still = stills[String(name.dropFirst(Self.prefix.count))], edge = Double(max(rect.width, rect.height)) * Screen.scale
-        if let still, let image = pictures.image(still.resource, edge: edge * still.stretch) ?? still.tiny.flatMap(pictures.tiny), let whole = Self.cover(rect, image.size) {
-            image.draw(canvas, rect, picture: whole)
-        } else {
-            canvas.fill(rect, Ink(0.5, 0.5, 0.5, 0.25))
-        }
+        if stills[String(name.dropFirst(Self.prefix.count))]?.draw(pictures, canvas, rect) != true { canvas.fill(rect, Ink(0.5, 0.5, 0.5, 0.25)) }
         return true
     }
 

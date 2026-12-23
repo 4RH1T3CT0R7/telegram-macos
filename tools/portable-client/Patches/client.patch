@@ -730,28 +730,32 @@
                   "callout": (12, "regular"), "subheadline": (12, "regular"), "caption": (11, "regular"), "footnote": (10, "regular")]
 --- a/Sources/ClientApp/Desktop/Typesetter.swift
 +++ b/Sources/ClientApp/Desktop/Typesetter.swift
-@@ -24,6 +24,7 @@
+@@ -24,6 +24,8 @@
      let truncated: Bool
      let baselines: [Double]
      let widths: [Double]
++    private let indent: Double
 +    private let directions: [Bool]
      let height: Double
      let ascent: Double
      let descent: Double
-@@ -46,6 +47,7 @@
+@@ -46,7 +48,9 @@
          truncated = loom_text_truncated(id)
          let id = id, ascent = ascent, descent = descent
          widths = (0..<lines).map { Double(loom_text_line_width(id, UInt32($0))) }
+-        let widest = (widths.max() ?? 0).rounded(.up)
 +        directions = key.directed ? TextDirection.lines(key.spans.map(\.text).joined(), starts: (0..<lines).map { Int(loom_text_line_start(id, UInt32($0))) }) : []
-         let widest = (widths.max() ?? 0).rounded(.up)
++        indent = key.indent
++        let widest = max(widths.max() ?? 0, (widths.first ?? 0) + indent).rounded(.up)
          if let line = key.lineHeight {
              height = line
-@@ -78,32 +80,55 @@
+             let first: Double = (line - ascent - descent) / 2 + ascent
+@@ -78,32 +82,55 @@
          switch align {
          case .center: return max(0, ((width - widths[line]) / 2).rounded())
          case .end: return max(0, width - widths[line])
 -        default: return 0
-+        default: return isRightToLeft(line) ? max(0, width - widths[line]) : 0
++        default: return isRightToLeft(line) ? max(0, width - widths[line]) : line == 0 ? indent : 0
          }
      }
  
@@ -807,7 +811,7 @@
  final class Typesetter: TextMeasurer, LoomSpanTextLayout {
      struct Key: Hashable {
          var spans: [Span]
-@@ -112,6 +137,7 @@
+@@ -112,6 +139,7 @@
          var truncation: UInt32 = 0
          var indent = 0.0
          var lineHeight: Double?
@@ -815,7 +819,7 @@
      }
  
      struct Content {
-@@ -124,6 +150,7 @@
+@@ -124,6 +152,7 @@
      var palette: Palette { didSet { generation += 1 } }
      private(set) var generation = 0
      let images: Images

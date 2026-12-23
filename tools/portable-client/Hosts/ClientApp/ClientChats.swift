@@ -16,6 +16,7 @@ final class ClientChats {
     private let folders: ClientFolders
     private let labels: ClientLabels
     private let avatars: ClientAvatars
+    private let media: ClientMedia
     private let source: ClientSource
     private let view = MetaDisposable()
     private var places = ClientPlaces()
@@ -24,14 +25,14 @@ final class ClientChats {
     private var opened: PeerAndThreadId?
     private var loaded = 0
     private var latest: Content?
-    private var typing: [PeerActivitySpace: String] = [:]
+    private var typing: [PeerActivitySpace: ClientActivity] = [:]
     private let activity = MetaDisposable()
     private var supported: Set<String> = []
     private var chosen: ((Value) -> Void)?
 
     init(_ app: ClientApp, account: Account, media: ClientMedia, avatars: ClientAvatars, open: @escaping (PeerAndThreadId, _ isForum: Bool) -> Void, menu: @escaping (PeerAndThreadId) -> Void, folderMenu: @escaping (ChatListFilter) -> Void) throws {
-        (self.app, self.account, self.avatars) = (app, account, avatars)
-        let topics = ClientTopics(app, account: account, media: media)
+        (self.app, self.account, self.avatars, self.media) = (app, account, avatars, media)
+        let topics = try ClientTopics(app, account: account, media: media)
         self.topics = topics
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
         let source = ClientSource(["head": [], "pinned": [], "rest": [["id": "loading", "kind": "loading"]]])
@@ -47,7 +48,7 @@ final class ClientChats {
             libraries.implementAction("ui.menu") { arguments, _ in offer(arguments.count > 1 ? arguments[1].asList ?? [] : []) }
         })
         measure.screen = screen
-        screen.draw { [weak screen] name, canvas, rect in topics.draw(name, canvas, rect, on: screen) || avatars.draw(name, canvas, rect, on: screen) || media.custom(name, canvas, rect, on: screen) }
+        screen.draw { [weak screen] name, canvas, rect in topics.draw(name, canvas, rect, on: screen) || media.draw(name, canvas, rect, on: screen) || avatars.draw(name, canvas, rect, on: screen) || media.custom(name, canvas, rect, on: screen) }
         screen.settled = { [weak self] in self?.restore() ?? false }
         screen.resized = { [weak screen] in screen?.show(["viewportWidth": .double(Double($0.width)), "viewportHeight": .double(Double($0.height))]) }
         page = { [weak self] in self?.more() }
@@ -72,11 +73,11 @@ final class ClientChats {
 
     private func watch() {
         let postbox = account.postbox, labels = labels
-        let titles = account.allPeerInputActivities() |> mapToSignal { spaces -> Signal<[PeerActivitySpace: String], NoError> in
+        let titles = account.allPeerInputActivities() |> mapToSignal { spaces -> Signal<[PeerActivitySpace: ClientActivity], NoError> in
             postbox.transaction { transaction in
-                var result: [PeerActivitySpace: String] = [:]
+                var result: [PeerActivitySpace: ClientActivity] = [:]
                 for (space, active) in spaces {
-                    result[space] = labels.activity(active.map { (transaction.getPeer($0.0), $0.1) }, group: labels.isGroup(transaction.getPeer(space.peerId)))
+                    result[space] = labels.doing(active.map { (transaction.getPeer($0.0), $0.1) }, group: labels.isGroup(transaction.getPeer(space.peerId)))
                 }
                 return result
             }
@@ -211,7 +212,7 @@ final class ClientChats {
         guard case let .forum(id) = filled else { return }
         let topics = forum.topics.prefix(places.spot.limit)
         loaded = topics.count
-        let rows = topics.map { self.topics.row($0, of: id, typing: typing[PeerActivitySpace(peerId: id, category: .thread($0.id))] ?? "") }
+        let rows = topics.map { self.topics.row($0, of: id, activity: typing[PeerActivitySpace(peerId: id, category: .thread($0.id))]) }
         let rest: Value = !rows.isEmpty ? linked(rows) : forum.isLoading ? [["id": "loading", "kind": "loading"]] : [["id": "empty", "kind": "empty", "isForum": true]]
         source.send(["head": [], "pinned": [], "rest": rest])
     }
@@ -233,20 +234,22 @@ final class ClientChats {
 
     private func row(_ entry: ChatListEntry.MessageEntryData, pinned: Bool) -> [String: Value] {
         let id = entry.renderedPeer.peerId, peer = entry.renderedPeer.chatMainPeer, message = entry.messages.first
-        let title = labels.title(peer), unread = Int(entry.readState?.state.count ?? 0), marked = entry.readState?.state.isUnread == true
-        let badge = unread > 0 ? String(unread) : marked ? " " : "", typing = typing[PeerActivitySpace(peerId: id, category: .global)] ?? ""
+        let title = labels.title(peer), name = PeerAndThreadId(peerId: id, threadId: nil).row, isSecret = entry.renderedPeer.peers[id] is TelegramSecretChat
+        let marks = topics.marks(entry.messageCounters, unread: entry.readState?.state.count ?? 0, isMarked: entry.readState?.state.isUnread == true, activity: typing[PeerActivitySpace(peerId: id, category: .global)])
+        let timer: Value = entry.autoremoveTimeout.map { ["seconds": .int(Int($0))] } ?? "", previews: Value = entry.topForumTopics.isEmpty ? media.previews(entry.messages, of: name) : []
         let topic = entry.forumTopicData?.info.data.get(MessageHistoryThreadData.self)?.info.title ?? ""
         let fields: [String: Value] = [
-            "id": .string("chat-\(id.toInt64())"), "kind": "chat", "peerId": .string(String(id.toInt64())), "avatar": peer.map { .string(avatars.name($0)) } ?? .string("avatar:" + title), "title": .string(title), "titleColor": "text",
-            "typing": .string(typing), "badge": .string(badge), "label": .string(title), "tags": [], "timer": "", "topic": .string(topic), "topicIcon": "", "inset": 70, "canMove": false, "forum": .bool(ClientTopics.isListed(peer, nil)),
+            "id": .string(name), "kind": "chat", "peerId": .string(String((peer?.id ?? id).toInt64())), "avatar": peer.map { .string(avatars.name($0)) } ?? .string("avatar:" + title), "title": .string(title), "titleColor": isSecret ? "accent" : "text",
+            "secret": .bool(isSecret), "archived": .bool(filled == .archive), "label": .string(title), "tags": [], "timer": timer, "mediaPreviews": previews, "topic": .string(topic), "topicIcon": "", "inset": 70, "canMove": false, "forum": .bool(ClientTopics.isListed(peer, nil)),
             "pinned": .bool(pinned), "muted": .bool(entry.isRemovedFromTotalUnreadCount), "failed": .bool(entry.hasFailed || message?.flags.contains(.Failed) == true), "online": .bool(online(entry.presence)),
             "peerStatus": status(peer),
         ]
-        var row = labels.line(message, group: labels.isGroup(peer)).merging(fields) { $1 }
+        var row = labels.line(message, group: labels.isGroup(peer)).merging(marks) { $1 }.merging(fields) { $1 }
         if let draftText = ClientDraftSync.previewText(from: entry.embeddedInterfaceState) {
             row["senderName"] = ""
             row["text"] = .list(ClientDraftSync.chatListSpans(label: labels.text("ChatList.Draft"), draftText: draftText))
             row["sending"] = nil
+            row["mediaPreviews"] = []
         } else if let message, row["sending"] != nil {
             row["outgoingRead"] = .bool(entry.readState?.state.isOutgoingMessageIndexRead(message.index) ?? false)
         }
