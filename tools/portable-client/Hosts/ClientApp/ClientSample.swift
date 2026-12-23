@@ -18,7 +18,7 @@ enum ClientSample {
         (0, 0, [(0, 190, "Morning! Did the Windows build come up?"), (-1, 186, "Yes. This list and this chat are the same documents the Mac app shows."), (-1, 185, "The text comes from the real message database."),
                 (0, 60, "Show me a longer message then, so I can see how the lines break and where the time goes when there is no room beside the last line."), (-1, 58, "Like this one 🙂"), (0, 12, "Looks right to me")]),
         (100, 3, [(1, 180, "Rounded corners are final now"), (1, 179, "Same radius on every card"), (2, 150, "Nice, that was the last open question"), (-1, 120, "I'll update the notes this evening"),
-                  (3, 25, "Can we look at the empty states next?"), (4, 22, "I have three sketches ready"), (4, 21, "Sending them after lunch")]),
+                  (3, 25, "@alexsample can we look at the empty states next?"), (4, 22, "I have three sketches ready"), (4, 21, "Sending them after lunch")]),
         (1, 1, [(1, 1500, "The report is ready"), (-1, 1480, "Thank you, reading it now"), (1, 90, "Page four has the numbers you asked about"), (-1, 80, "👍")]),
         (2, 0, [(2, 2900, "See you at seven"), (-1, 2890, "I'll bring the camera")]),
         (3, 0, [(-1, 4300, "Is the lake path open again?"), (3, 4200, "Since Saturday, yes"), (-2, 4100, "This one could not be sent")]),
@@ -191,7 +191,8 @@ enum ClientSample {
         transaction.updateCurrentPeerNotificationSettings(exceptions.settings)
         let members = CachedGroupParticipants(participants: [.creator(id: people[0].peer.id, rank: nil), .admin(id: people[2].peer.id, invitedBy: people[0].peer.id, invitedAt: now, rank: nil)]
             + ([own] + [people[1], people[3], people[4]]).map { .member(id: $0.peer.id, invitedBy: people[0].peer.id, invitedAt: now, rank: nil) }, version: 1)
-        transaction.updatePeerCachedData(peerIds: [group.id, people[0].peer.id]) { id, _ -> CachedPeerData? in
+        transaction.updatePeerCachedData(peerIds: [group.id, people[0].peer.id, people[2].peer.id]) { id, _ -> CachedPeerData? in
+            if id == people[2].peer.id { return CachedUserData().withUpdatedAutoremoveTimeout(.known(CachedPeerAutoremoveTimeout.Value(peerValue: 604_800))) }
             if id == group.id { return CachedGroupData().withUpdatedAbout("Layouts, spacing and colours for every screen.").withUpdatedParticipants(members) }
             return CachedUserData().withUpdatedAbout("Type, grids and long walks").withUpdatedBirthday(TelegramBirthday(day: 14, month: 5, year: nil))
         }
@@ -217,14 +218,14 @@ enum ClientSample {
                 let author = line.author < 0 ? own.peer.id : people[line.author].peer.id
                 stored.append(StoreMessage(id: MessageId(peerId: peer, namespace: line.author == -2 ? Namespaces.Message.Local : Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil,
                                            timestamp: now - line.minutes * 60, flags: line.author == -2 ? [.Failed] : line.author < 0 ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: line.text,
-                                           attributes: [], media: []))
+                                           attributes: line.text.hasPrefix("@") ? [ConsumablePersonalMentionMessageAttribute(consumed: false, pending: false)] : [], media: []))
             }
             for index in attachments.indices where attachments[index].talk == talk.peer {
                 id += 1
                 let item = attachments[index], author = item.author < 0 ? own.peer.id : people[item.author].peer.id, media = [attachment(index)]
                 stored.append(StoreMessage(id: MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil,
                                            timestamp: now - item.minutes * 60, flags: item.author < 0 ? [] : [.Incoming], tags: ClientSampleChannels.tags(media), globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: item.text,
-                                           attributes: [], media: media))
+                                           attributes: item.talk == 3 && item.author < 0 ? [liked(by: people[3].peer.id, now)] : [], media: media))
             }
             if talk.peer == 100 { stored += detailed(group: peer, now: now, before: stored.count, accountId: own.peer.id) }
             keep(stored, in: peer, last: id, unread: talk.unread, transaction)
@@ -241,7 +242,15 @@ enum ClientSample {
                             authorId: author, text: "", attributes: [], media: media)
     }
 
+    private static func liked(by peer: PeerId, _ now: Int32) -> ReactionsMessageAttribute {
+        ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [MessageReaction(value: .builtin("👍"), count: 1, chosenOrder: nil)],
+                                  recentPeers: [ReactionsMessageAttribute.RecentPeer(value: .builtin("👍"), isLarge: false, isUnseen: true, isMy: false, peerId: peer, timestamp: now)], topPeers: [])
+    }
+
     static func keep(_ stored: [StoreMessage], in peer: PeerId, last id: Int32, unread: Int32 = 0, _ transaction: Transaction) {
+        for key in MessageCounterKind.all.map({ MessageCounterKey(peerId: peer, threadId: nil, kind: $0) }) where transaction.getMessageCounterStats(key) == nil {
+            transaction.resetMessageCounter(key, holeUpperBound: 0, count: 0, confirmed: true, answerMessageIds: [])
+        }
         let _ = transaction.addMessages(stored, location: .UpperHistoryBlock)
         transaction.closeHistoryRange(peerId: peer, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1)
         transaction.updatePeerChatListInclusion(peer, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
