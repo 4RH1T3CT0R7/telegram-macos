@@ -126,6 +126,15 @@ enum ClientFailure: Error, Equatable {
         }
     }
 
+    init(_ error: JoinChannelError) {
+        switch error {
+        case .generic: self = .text("UnknownError")
+        case .tooMuchJoined: self = .text("Join.ChannelsTooMuch")
+        case .tooMuchUsers: self = .text("Group.UsersTooMuchError")
+        case .inviteRequestSent: self = .text("Chat.SendJoinRequest.Info")
+        }
+    }
+
     init(_ error: AddGroupMemberError, _ member: PeerId) {
         switch error {
         case .generic: self = .text("UnknownError")

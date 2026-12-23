@@ -7,6 +7,7 @@ state stage = "loading"
 state chat = nil
 state newest = nil
 state draft = ""
+state bar = false
 state notice = ""
 state dialog = nil
 state menu = nil
@@ -45,8 +46,6 @@ func canSend() = count(filter(files(), file => !file.ready)) == 0 && (trim(draft
 
 func unreadLabel(unread) = unread <= 0 ? "" : unread == 1 ? l10n("VoiceOver.Chat.UnreadMessages_one", unread) : l10nPlural("VoiceOver.Chat.UnreadMessages", unread)
 
-func muteTitle() = chat.muted ? l10n("Chat.Input.Unmute") : l10n("Chat.Input.Mute")
-
 func submit() {
     if canSend() {
         let text = trim(draft)
@@ -73,7 +72,7 @@ on escape() {
         emit("escapeUnused")
     } else if page != nil {
         emit("pageClosed")
-    } else if quote != nil && chat != nil {
+    } else if quote != nil && chat != nil && !bar {
         emit("quoteClosed")
     } else if carried() != "" {
         emit("forwardClosed")
@@ -283,6 +282,9 @@ ZStack(alignment: .topLeading) {
                                 .transition("|fade/0.2/easeOut").id("newest").onTap { emit("newest") }
                         }
                     }.fillWidth().fillHeight()
+                    if bar {
+                        Media("screen:bar").frame(height: 52).fillWidth().id("bar")
+                    } else {
                     Divider().fillWidth()
                     if quote != nil {
                         QuoteLine(title: quote.title, text: quote.text, icon: quote.icon) {
@@ -290,19 +292,6 @@ ZStack(alignment: .topLeading) {
                                 .onTap { emit("quoteClosed") }
                         }.id("quote")
                     }
-                    if chat.closed == true {
-                        ZStack {
-                            Label(text: l10n("Chat.Input.TopicClosed"), tone: "secondary")
-                        }.frame(height: 52).fillWidth().id("chat-closed")
-                    } else if chat.writable == false {
-                        ZStack {
-                            TintedLabel(text: muteTitle(), font: 13, ink: "accent", weight: "medium")
-                        }.frame(height: 52).fillWidth().accessibility(muteTitle(), role: "button").id("chat-mute").onTap { emit("chatMute") }
-                    } else if chat.start == true {
-                        ZStack {
-                            TintedLabel(text: l10n("Chat.Input.StartBot"), font: 13, ink: "accent", weight: "medium")
-                        }.frame(height: 52).fillWidth().accessibility(l10n("Chat.Input.StartBot"), role: "button").id("chat-start").onTap { emit("startBot") }
-                    } else {
                     if count(files()) > 0 { AttachedFiles().id("attached") }
                     HStack(spacing: 10, alignment: .bottom) {
                         if chat.attachable == true {

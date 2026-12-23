@@ -92,6 +92,14 @@ final class ClientLabels {
         return Calendar.current.isDateInToday(date(timestamp)) ? text("Chat.Date.ScheduledForToday") : text("Chat.Date.ScheduledFor", heading(timestamp))
     }
 
+    func refusal(_ ban: (until: Int32, personal: Bool)?) -> String {
+        let key = "Channel.Persmission.Denied.SendMessages."
+        guard let (until, isPersonal) = ban, isPersonal else { return text(key + "DefaultRestrictedText") }
+        guard until != 0, until != Int32.max else { return text(key + "Forever") }
+        let day = Calendar.current.dateComponents([.year, .month, .day], from: date(until))
+        return text(key + "Until", text("Time.PreciseDate_m\(day.month ?? 1)", String(day.day ?? 1), String(day.year ?? 1970), clock(until)))
+    }
+
     func title(_ peer: Peer?) -> String {
         guard let peer else { return text("Peer.DeletedUser") }
         if peer.id == account { return text("Peer.SavedMessages") }

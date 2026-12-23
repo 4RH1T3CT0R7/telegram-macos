@@ -7,7 +7,7 @@ final class ClientMenus {
 
     init(_ app: ClientApp) { self.app = app }
 
-    private func document(_ id: String) -> Screen? {
+    func document(_ id: String) -> Screen? {
         if let known = documents[id] { return known }
         do {
             let made = try app.screen(id, libraries: { _ in })

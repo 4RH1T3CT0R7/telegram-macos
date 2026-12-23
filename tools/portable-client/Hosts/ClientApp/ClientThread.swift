@@ -49,9 +49,8 @@ extension Message {
 }
 
 extension ClientChatHeader {
-    mutating func enter(_ topic: MessageHistoryThreadData, of peer: Peer?, settings: PeerNotificationSettings?) {
+    mutating func enter(_ topic: MessageHistoryThreadData, settings: PeerNotificationSettings?) {
         (status, title) = (title, topic.info.title)
         muted = topic.isMuted(in: settings)
-        isClosed = writable && topic.locks(peer)
     }
 }
