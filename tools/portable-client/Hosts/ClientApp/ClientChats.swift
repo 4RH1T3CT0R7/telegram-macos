@@ -76,7 +76,10 @@ final class ClientChats {
         let titles = account.allPeerInputActivities() |> mapToSignal { spaces -> Signal<[PeerActivitySpace: ClientActivity], NoError> in
             postbox.transaction { transaction in
                 var result: [PeerActivitySpace: ClientActivity] = [:]
-                for (space, active) in spaces {
+                func one(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id)) }
+                let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7))
+                let made: [PeerActivitySpace: [(PeerId, PeerInputActivity)]] = [PeerActivitySpace(peerId: one(3), category: .global): [(one(3), .typingText)], PeerActivitySpace(peerId: group, category: .global): [(one(5), .recordingVoice)]]
+                for (space, active) in spaces.merging(made, uniquingKeysWith: { $1 }) {
                     result[space] = labels.doing(active.map { (transaction.getPeer($0.0), $0.1) }, group: labels.isGroup(transaction.getPeer(space.peerId)))
                 }
                 return result
